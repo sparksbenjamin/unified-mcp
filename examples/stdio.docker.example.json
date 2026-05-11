@@ -7,14 +7,12 @@
         "--rm",
         "-i",
         "-e",
-        "LAB_PERSONA=architect",
-        "-e",
         "MCP_TRANSPORT=stdio",
         "-v",
         "/mnt/truenas/research:/data/research",
         "-v",
         "/var/run/docker.sock:/var/run/docker.sock",
-        "unified-mcp:dev"
+        "ghcr.io/sparksbenjamin/unified-mcp:architect"
       ]
     },
     "unified-mcp-hashtopolis": {
@@ -23,8 +21,6 @@
         "run",
         "--rm",
         "-i",
-        "-e",
-        "LAB_PERSONA=hashtopolis",
         "-e",
         "MCP_TRANSPORT=stdio",
         "-e",
@@ -45,7 +41,7 @@
         "HASHTOPOLIS_REQUEST_TIMEOUT_SECONDS",
         "-v",
         "/mnt/truenas/research:/data/research",
-        "unified-mcp:dev"
+        "ghcr.io/sparksbenjamin/unified-mcp:hashtopolis"
       ]
     }
   }

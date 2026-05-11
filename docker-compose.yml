@@ -1,110 +1,20 @@
-x-mcp-env: &mcp-env
-  PYTHONUNBUFFERED: "1"
-  MCP_TRANSPORT: sse
-  MCP_HOST: 0.0.0.0
-  MCP_PORT: "8000"
-  MCP_PATH: /sse
-  LAB_DATA_DIR: /data/research
-  COMMAND_TIMEOUT_SECONDS: "900"
-
-x-mcp-common: &mcp-common
-  build:
-    context: .
-  image: unified-mcp:dev
-  restart: unless-stopped
-  networks:
-    - mcp-lab
-  healthcheck:
-    test: ["CMD-SHELL", "curl -fsSI --max-time 5 http://127.0.0.1:8000/sse >/dev/null"]
-    interval: 30s
-    timeout: 10s
-    retries: 3
-    start_period: 15s
-
 services:
-  mcp-architect:
-    <<: *mcp-common
-    container_name: mcp-architect
-    environment:
-      <<: *mcp-env
-      LAB_PERSONA: architect
-      WORKER_DEFAULT_IMAGE: unified-mcp-worker:latest
-      WORKER_IMAGE_ALLOWLIST: unified-mcp-worker:latest,python:3.11-slim,alpine:latest
-    volumes:
-      - ${LAB_RESEARCH_DIR:-./.data/research}:/data/research
-      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock
+  architect:
+    image: ghcr.io/sparksbenjamin/unified-mcp:architect
     ports:
       - "9101:8000"
 
-  mcp-recon:
-    <<: *mcp-common
-    container_name: mcp-recon
-    environment:
-      <<: *mcp-env
-      LAB_PERSONA: recon
-      LAB_ALLOWED_TARGETS: ""
-    cap_add:
-      - NET_RAW
-      - NET_ADMIN
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - ${LAB_RESEARCH_DIR:-./.data/research}:/data/research
+  recon:
+    image: ghcr.io/sparksbenjamin/unified-mcp:recon
     ports:
       - "9102:8000"
 
-  mcp-fuzzer:
-    <<: *mcp-common
-    container_name: mcp-fuzzer
-    environment:
-      <<: *mcp-env
-      LAB_PERSONA: fuzzer
-    cap_drop:
-      - ALL
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - ${LAB_RESEARCH_DIR:-./.data/research}:/data/research
+  fuzzer:
+    image: ghcr.io/sparksbenjamin/unified-mcp:fuzzer
     ports:
       - "9103:8000"
 
-  mcp-hashtopolis:
-    <<: *mcp-common
-    container_name: mcp-hashtopolis
-    environment:
-      <<: *mcp-env
-      LAB_PERSONA: hashtopolis
-      HASHTOPOLIS_SERVER_URL: ${HASHTOPOLIS_SERVER_URL:-}
-      HASHTOPOLIS_API_URL: ${HASHTOPOLIS_API_URL:-}
-      HASHTOPOLIS_API_TOKEN: ${HASHTOPOLIS_API_TOKEN:-}
-      HASHTOPOLIS_API_KEY: ${HASHTOPOLIS_API_KEY:-}
-      HASHTOPOLIS_USERNAME: ${HASHTOPOLIS_USERNAME:-}
-      HASHTOPOLIS_PASSWORD: ${HASHTOPOLIS_PASSWORD:-}
-      HASHTOPOLIS_VERIFY_TLS: ${HASHTOPOLIS_VERIFY_TLS:-true}
-      HASHTOPOLIS_REQUEST_TIMEOUT_SECONDS: ${HASHTOPOLIS_REQUEST_TIMEOUT_SECONDS:-30}
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - ${LAB_RESEARCH_DIR:-./.data/research}:/data/research
+  hashtopolis:
+    image: ghcr.io/sparksbenjamin/unified-mcp:hashtopolis
     ports:
       - "9104:8000"
-
-  mcp-test:
-    build:
-      context: .
-      target: test
-    image: unified-mcp:test
-    profiles:
-      - test
-    command: ["python", "-m", "pytest", "-q"]
-    environment:
-      PYTHONUNBUFFERED: "1"
-    volumes:
-      - ${LAB_RESEARCH_DIR:-./.data/research}:/data/research
-
-networks:
-  mcp-lab:
-    driver: bridge

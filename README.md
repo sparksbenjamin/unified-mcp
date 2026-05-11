@@ -1,8 +1,7 @@
 # unified-mcp
 
-Unified MCP is a single-codebase dispatcher for lab tooling. The same Docker image can run
-as multiple isolated MCP servers by changing `LAB_PERSONA`, so each chat or agent system gets
-only the tools it needs.
+Unified MCP is a single-codebase dispatcher for lab tooling. The same codebase is published
+as persona-specific container images so each chat or agent system gets only the tools it needs.
 
 ## Personas
 
@@ -13,17 +12,57 @@ only the tools it needs.
 | `hashtopolis` | Hashtopolis cluster visibility and operator actions | `hashtopolis_status`, `hashtopolis_agents`, `hashtopolis_tasks`, `hashtopolis_hashlists`, `hashtopolis_assign_agent` |
 | `fuzzer` | v3 block corpus generation and local payload rendering | `generate_v3_blocks`, `mutate_v3_blocks`, `render_v3_payload` |
 
-Raw command output is written under `LAB_DATA_DIR/logs`. MCP clients receive compact JSON
-summaries with artifact paths instead of long scanner logs.
+Published images live at `ghcr.io/sparksbenjamin/unified-mcp` with persona tags:
+`architect`, `recon`, `fuzzer`, and `hashtopolis`.
 
-## Recon Port Scan
+## Quick Start
 
-`port_scan` is the high-signal recon entrypoint for a single host. It runs full TCP
-discovery with Masscan and Naabu, merges the discovered ports, fingerprints the combined
-set with Nmap, and probes likely HTTP/HTTPS services for response headers. The MCP response
-is a compact per-port JSON summary; full scanner output is saved to the research log volume.
+<details>
+<summary>docker-compose.yml</summary>
 
-## Recon IP Info
+```yaml
+services:
+  architect:
+    image: ghcr.io/sparksbenjamin/unified-mcp:architect
+    ports:
+      - "9101:8000"
+
+  recon:
+    image: ghcr.io/sparksbenjamin/unified-mcp:recon
+    ports:
+      - "9102:8000"
+
+  fuzzer:
+    image: ghcr.io/sparksbenjamin/unified-mcp:fuzzer
+    ports:
+      - "9103:8000"
+
+  hashtopolis:
+    image: ghcr.io/sparksbenjamin/unified-mcp:hashtopolis
+    ports:
+      - "9104:8000"
+```
+
+</details>
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Compose publishes persona-scoped SSE endpoints:
+
+```text
+architect    http://localhost:9101/sse
+recon        http://localhost:9102/sse
+fuzzer       http://localhost:9103/sse
+hashtopolis  http://localhost:9104/sse
+```
+
+The default deployment is intentionally minimal. If you want durable logs, Docker worker
+dispatch, or raw-socket scanner privileges, use `docker-compose.dev.yml` as a starting point.
+
+## Recon
 
 `ip_info` is the high-signal IP enrichment entrypoint for a single IPv4 or IPv6 address.
 It returns core IP traits, reverse DNS, RDAP network/contact data, and official cloud
@@ -31,6 +70,12 @@ range matches for AWS, Azure, Google, OCI, Cloudflare, and DigitalOcean. Cloud m
 is driven from provider-published feeds, including AWS `ip-ranges.json`, Azure weekly
 service tags, Google `cloud.json` plus `goog.json`, OCI `public_ip_ranges.json`,
 Cloudflare's IP API, and DigitalOcean's published CSV ranges.
+
+`port_scan` is the high-signal recon entrypoint for a single host. It runs full TCP
+discovery with Masscan and Naabu, merges the discovered ports, fingerprints the combined
+set with Nmap, and probes likely HTTP/HTTPS services for response headers. In the minimal
+GHCR deployment, raw-socket scanners may be constrained by container privileges; the tool
+still returns partial results and warnings when a discovery backend is unavailable.
 
 ## Hashtopolis
 
@@ -50,65 +95,53 @@ Set either `HASHTOPOLIS_API_URL` directly or `HASHTOPOLIS_SERVER_URL` and the ru
 normalize it to `/api/v2`. `HASHTOPOLIS_VERIFY_TLS=false` is available for self-signed lab
 instances.
 
-## Quick Start
-
-```bash
-docker compose up --build
-```
-
-Compose publishes persona-scoped SSE endpoints:
-
-```text
-architect  http://localhost:9101/sse
-recon      http://localhost:9102/sse
-fuzzer     http://localhost:9103/sse
-hashtopolis http://localhost:9104/sse
-```
-
-For stdio clients, build the image and use the example in
-`examples/stdio.docker.example.json`.
-
-For portable local deployment, Compose now defaults research data to
-`./.data/research` and can be redirected with `LAB_RESEARCH_DIR`. The architect
-service uses `DOCKER_SOCKET_PATH` for the Docker socket mount and defaults to
-`/var/run/docker.sock`.
-
 ## Testing
 
-Build the runtime image:
-
-```bash
-docker build -t unified-mcp:dev .
-```
+GitHub Actions builds and publishes the persona images to GHCR on every push to `main`.
+For local verification, use the dev compose file or build targets directly.
 
 Run the containerized unit tests:
 
 ```bash
-docker compose --profile test run --rm mcp-test
+docker compose -f docker-compose.dev.yml --profile test run --rm test
 ```
 
-Start one or more MCP personas:
+Build a local persona image:
 
 ```bash
-docker compose up -d mcp-architect mcp-recon mcp-hashtopolis
+docker build --build-arg DEFAULT_PERSONA=recon -t unified-mcp:recon .
 ```
+
+Run a local persona image without Compose:
+
+```bash
+docker run --rm -p 9102:8000 unified-mcp:recon
+```
+
+## Clients
+
+For stdio clients, pull the persona image you need and use the example in
+`examples/stdio.docker.example.json`.
+
+LibreChat can point at the local SSE endpoints using
+`examples/librechat.mcp.example.yaml`.
 
 ## Runtime Model
 
-- `LAB_PERSONA` selects one registration module at startup.
-- `MCP_TRANSPORT` supports `stdio`, `sse`, `http`, and `streamable-http`.
-- `/mnt/truenas/research` is mounted to `/data/research` for durable logs and artifacts.
-- The architect container mounts `/var/run/docker.sock` and can spawn ephemeral workers.
-- Recon runs with `NET_RAW` and `NET_ADMIN` for scanners that need raw sockets.
-- Fuzzer drops Linux capabilities, uses a read-only app mount, and writes only to the
-  research volume.
+- `LAB_PERSONA` selects one registration module at startup. Published GHCR tags set this
+  by default for their persona.
+- `MCP_TRANSPORT` supports `stdio`, `sse`, `http`, and `streamable-http`. Published GHCR
+  tags default to `sse` on port `8000` with path `/sse`.
+- `LAB_DATA_DIR` defaults to `/data/research` inside the container. Mount a host volume if
+  you want durable logs and artifacts.
+- The architect persona needs a Docker socket mount for `run_worker`.
+- Recon gets the richest results with `NET_RAW` and `NET_ADMIN`.
+- Fuzzer can run fully unprivileged.
 
 ## Add a Persona
 
 1. Add metadata to `src/unified_mcp/personas/catalog.py`.
 2. Create `src/unified_mcp/personas/<persona>.py` with a `register(mcp, settings)` function.
 3. Wire the registrar in `src/unified_mcp/personas/__init__.py`.
-4. Add a Compose service with the same image and a new `LAB_PERSONA`.
-
-The GPU persona should only need a new service block with GPU device settings and
-`LAB_PERSONA=gpu` after its registrar exists.
+4. Add the persona to the matrix in `.github/workflows/container.yml`.
+5. Add a deployment image tag or client mapping for the new persona.

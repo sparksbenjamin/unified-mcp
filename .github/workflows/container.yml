@@ -1,0 +1,100 @@
+name: container
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build test image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: test
+          load: true
+          tags: unified-mcp:test
+
+      - name: Run test suite
+        run: docker run --rm unified-mcp:test
+
+  publish:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        persona:
+          - architect
+          - recon
+          - fuzzer
+          - hashtopolis
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set image name
+        id: image
+        shell: bash
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/unified-mcp" >> "$GITHUB_OUTPUT"
+
+      - name: Set image tags
+        id: tags
+        shell: bash
+        run: |
+          short_sha="${GITHUB_SHA::7}"
+          image="${{ steps.image.outputs.name }}"
+          persona="${{ matrix.persona }}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            {
+              echo "value<<EOF"
+              echo "${image}:${persona}"
+              echo "${image}:${persona}-${version}"
+              echo "${image}:${persona}-sha-${short_sha}"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "value<<EOF"
+              echo "${image}:${persona}"
+              echo "${image}:${persona}-sha-${short_sha}"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          push: true
+          tags: ${{ steps.tags.outputs.value }}
+          build-args: |
+            DEFAULT_PERSONA=${{ matrix.persona }}
+            DEFAULT_TRANSPORT=sse
+            DEFAULT_HOST=0.0.0.0
+            DEFAULT_PORT=8000
+            DEFAULT_PATH=/sse
+            DEFAULT_DATA_DIR=/data/research
