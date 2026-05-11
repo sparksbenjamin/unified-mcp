@@ -1,0 +1,52 @@
+{
+  "mcpServers": {
+    "unified-mcp-architect": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "-e",
+        "LAB_PERSONA=architect",
+        "-e",
+        "MCP_TRANSPORT=stdio",
+        "-v",
+        "/mnt/truenas/research:/data/research",
+        "-v",
+        "/var/run/docker.sock:/var/run/docker.sock",
+        "unified-mcp:dev"
+      ]
+    },
+    "unified-mcp-hashtopolis": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "-e",
+        "LAB_PERSONA=hashtopolis",
+        "-e",
+        "MCP_TRANSPORT=stdio",
+        "-e",
+        "HASHTOPOLIS_SERVER_URL",
+        "-e",
+        "HASHTOPOLIS_API_URL",
+        "-e",
+        "HASHTOPOLIS_API_TOKEN",
+        "-e",
+        "HASHTOPOLIS_API_KEY",
+        "-e",
+        "HASHTOPOLIS_USERNAME",
+        "-e",
+        "HASHTOPOLIS_PASSWORD",
+        "-e",
+        "HASHTOPOLIS_VERIFY_TLS",
+        "-e",
+        "HASHTOPOLIS_REQUEST_TIMEOUT_SECONDS",
+        "-v",
+        "/mnt/truenas/research:/data/research",
+        "unified-mcp:dev"
+      ]
+    }
+  }
+}
